@@ -16,7 +16,7 @@ export const FREQS = {
   free: 'Fără program',
 };
 
-export function defaultSettings(today) {
+export function defaultSettings() {
   const h = (o) => ({ status: 'active', start: null, note: false, chips: [], ...o }); // obiceiuri vechi: fără dată de început
   return {
     version: 1,
