@@ -1,6 +1,7 @@
 // Trimite notificările de reminder. Supabase (pg_cron) apelează adresa asta o dată pe oră;
 // funcția trimite doar abonaților pentru care e acum una dintre orele alese (ex. 16 și 20).
-import webpush from 'web-push';
+import { createRequire } from 'node:module';
+const webpush = createRequire(import.meta.url)('web-push');
 import { createClient } from '@supabase/supabase-js';
 
 const MESSAGES = {
@@ -13,19 +14,33 @@ function localHour(tz) {
   return Number(h);
 }
 
-export default async function handler(req, res) {
-  const secret = process.env.CRON_SECRET;
-  const given = req.headers.authorization?.replace('Bearer ', '') || req.query.secret;
-  if (!secret || given !== secret) return res.status(401).json({ error: 'unauthorized' });
+const env = (k) => (process.env[k] || '').trim();
 
-  webpush.setVapidDetails('mailto:progres@example.invalid', process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
-  const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+export default async function handler(req, res) {
+  try {
+    return await run(req, res);
+  } catch (e) {
+    return res.status(500).json({ error: String(e && e.message || e) });
+  }
+}
+
+async function run(req, res) {
+  const missing = ['CRON_SECRET', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'].filter((k) => !env(k));
+  if (missing.length) return res.status(500).json({ error: 'Lipsesc variabile pe Vercel', missing });
+  const secret = env('CRON_SECRET');
+  const url = new URL(req.url, 'http://x');
+  const given = (req.headers.authorization || '').replace('Bearer ', '').trim() || url.searchParams.get('secret');
+  if (given !== secret) return res.status(401).json({ error: 'unauthorized' });
+
+  webpush.setVapidDetails('mailto:progres@example.com', env('VAPID_PUBLIC_KEY'), env('VAPID_PRIVATE_KEY'));
+  const supabase = createClient(env('SUPABASE_URL').replace(/\/rest\/v1\/?$/, '').replace(/\/$/, ''), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false } });
 
   const { data: subs, error } = await supabase.from('push_subscriptions').select('endpoint, subscription, hours, tz');
   if (error) return res.status(500).json({ error: error.message });
 
-  const force = req.query.test === '1';
+  const force = url.searchParams.get('test') === '1';
   let sent = 0;
+  const errors = [];
   for (const s of subs || []) {
     const hour = localHour(s.tz);
     const hours = s.hours || [16, 20];
@@ -36,7 +51,8 @@ export default async function handler(req, res) {
       sent++;
     } catch (e) {
       if (e.statusCode === 404 || e.statusCode === 410) await supabase.from('push_subscriptions').delete().eq('endpoint', s.endpoint);
+      else errors.push(String(e.body || e.message || e));
     }
   }
-  return res.status(200).json({ ok: true, sent });
+  return res.status(200).json({ ok: true, subscriptions: (subs || []).length, sent, errors });
 }
