@@ -31,3 +31,7 @@ alter table public.push_subscriptions enable row level security;
 create policy "own app_state" on public.app_state for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "own days" on public.days for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "own push" on public.push_subscriptions for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- Proiectele Supabase noi nu mai dau acces automat la tabele: îl dăm explicit.
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on public.app_state, public.days, public.push_subscriptions to authenticated, service_role;
