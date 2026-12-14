@@ -1,8 +1,5 @@
 // Trimite notificările de reminder. Supabase (pg_cron) apelează adresa asta o dată pe oră;
 // funcția trimite doar abonaților pentru care e acum una dintre orele alese (ex. 16 și 20).
-import { createRequire } from 'node:module';
-const webpush = createRequire(import.meta.url)('web-push');
-import { createClient } from '@supabase/supabase-js';
 
 const MESSAGES = {
   early: { title: 'Trecere de după-amiază', body: 'Bifează ce ai făcut deja și vezi ce mai rămâne azi.' },
@@ -25,6 +22,8 @@ export default async function handler(req, res) {
 }
 
 async function run(req, res) {
+  const webpush = await import('web-push');
+  const { createClient } = await import('@supabase/supabase-js');
   const missing = ['CRON_SECRET', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'].filter((k) => !env(k));
   if (missing.length) return res.status(500).json({ error: 'Lipsesc variabile pe Vercel', missing });
   const secret = env('CRON_SECRET');
